@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.syspulse.App</id>
+  <name>SysPulse</name>
+  <summary>Lightweight system monitor and process manager</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <description>
+    <p>SysPulse shows running applications grouped by app, with CPU, memory, disk, network and GPU use per process, live performance graphs, startup apps, systemd services and a detailed process table with a tree view.</p>
+  </description>
+  <launchable type="desktop-id">syspulse.desktop</launchable>
+  <provides><binary>syspulse</binary></provides>
+</component>

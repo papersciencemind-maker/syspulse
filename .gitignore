@@ -1,0 +1,5 @@
+rust/target/
+rust/build/
+*.pyc
+__pycache__/
+dist/*.deb

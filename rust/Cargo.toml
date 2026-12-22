@@ -1,0 +1,17 @@
+[package]
+name = "syspulse"
+version = "0.5.0"
+edition = "2021"
+description = "Lightweight native GTK3 system monitor and process manager written in Rust"
+
+[dependencies]
+gtk = "0.18.2"
+gdk = "0.18.2"
+glib = "0.18.5"
+cairo-rs = "0.18.5"
+libc = "0.2.191"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true
