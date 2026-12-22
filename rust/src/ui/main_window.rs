@@ -14,7 +14,7 @@ use crate::ui::performance_tab::PerformanceTab;
 use crate::ui::processes_tab::ProcessesTab;
 use crate::ui::services_tab::ServicesTab;
 use crate::ui::startup_tab::StartupTab;
-use crate::ui::theme::apply_theme;
+use crate::ui::theme::{apply_mode, apply_theme, Mode};
 
 pub fn build_ui(app: &gtk::Application) {
     // A second launch (for example from the keyboard shortcut) raises the open window.
@@ -24,6 +24,7 @@ pub fn build_ui(app: &gtk::Application) {
     }
     apply_theme();
     let cfg = AppConfig::load();
+    apply_mode(Mode::parse(&cfg.theme));
 
     let win = gtk::ApplicationWindow::new(app);
     win.set_title("SysPulse");
@@ -64,6 +65,19 @@ pub fn build_ui(app: &gtk::Application) {
     let rate_id = cfg.refresh_ms.to_string();
     rate_combo.set_active_id(Some(&rate_id));
     header.pack_end(&rate_combo);
+
+    let theme_combo = gtk::ComboBoxText::new();
+    theme_combo.set_tooltip_text(Some("Appearance: follow system, light or dark"));
+    for (id, label) in [("auto", "Auto"), ("light", "Light"), ("dark", "Dark")] {
+        theme_combo.append(Some(id), label);
+    }
+    theme_combo.set_active_id(Some(&cfg.theme));
+    theme_combo.connect_changed(|c| {
+        if let Some(id) = c.active_id() {
+            apply_mode(Mode::parse(&id));
+        }
+    });
+    header.pack_end(&theme_combo);
     win.set_titlebar(Some(&header));
 
     let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -80,7 +94,8 @@ pub fn build_ui(app: &gtk::Application) {
     stack.add_titled(&startup_tab.widget, "startup", "Startup");
     stack.add_titled(&services_tab.widget, "services", "Services");
     stack.add_titled(&details_tab.widget, "details", "Details");
-    stack.set_visible_child_name(&cfg.last_tab);
+    let last_tab = cfg.last_tab.clone();
+    stack.set_visible_child_name(&last_tab);
     root.pack_start(&stack, true, true, 0);
 
     root.pack_start(&gtk::Separator::new(gtk::Orientation::Horizontal), false, false, 0);
@@ -244,6 +259,7 @@ pub fn build_ui(app: &gtk::Application) {
         let h = Rc::clone(&handle);
         let stack_s = stack.clone();
         let rate_s = rate_combo.clone();
+        let theme_s = theme_combo.clone();
         let proc_s = Rc::clone(&proc_tab);
         let details_s = Rc::clone(&details_tab);
         let perf_s = Rc::clone(&perf_tab);
@@ -272,6 +288,10 @@ pub fn build_ui(app: &gtk::Application) {
                 show_per_core: perf_s.is_per_core_active(),
                 proc_sort: proc_s.sort_state(),
                 details_sort: details_s.sort_state(),
+                theme: theme_s
+                    .active_id()
+                    .map(|s| s.to_string())
+                    .unwrap_or_else(|| "auto".into()),
             }
             .save();
             h.stop();
@@ -280,4 +300,6 @@ pub fn build_ui(app: &gtk::Application) {
     }
 
     win.show_all();
+    // A Stack ignores set_visible_child_name for pages that are not yet shown, so restore the tab now.
+    stack.set_visible_child_name(&last_tab);
 }

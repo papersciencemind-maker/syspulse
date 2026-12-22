@@ -8,7 +8,7 @@ Lightweight native system monitor and process manager for Linux Mint / Ubuntu / 
 - **Startup**, **Services** (systemd, system and user) and **Details** (flat table or tree, Pause/Resume, Renice).
 - Slow actions (password prompts, `systemctl`, `journalctl`) run in the background, so the window never freezes.
 - PIDs 0, negatives, 1 and SysPulse itself are never signalled; privileged actions re-check that a PID still names the same process after you authorize.
-- Remembers window size, tab, refresh rate and the sort column of the Processes and Details tables.
+- Light / Dark / Auto appearance (switch in the title bar; only SysPulse changes, never the system theme). Remembers window size, tab, refresh rate and the sort column of the Processes and Details tables.
 
 ## Install
 ```bash
@@ -21,7 +21,7 @@ sudo apt install "../dist/syspulse_<version>_amd64.deb"
 syspulse --install-shortcut   # Cinnamon, current user only
 syspulse --remove-shortcut
 ```
-A second launch raises the already open window.
+A second launch raises the already open window (`syspulse --new-instance` opens another).
 
 ## Notes
 - The package gives `intel_gpu_top` and `nethogs` (if installed) file capabilities so GPU and per-process network figures work without root. This applies machine-wide and is removed when SysPulse is removed.

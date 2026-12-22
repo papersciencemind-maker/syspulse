@@ -2,7 +2,7 @@
 set -euo pipefail
 
 APP_NAME="syspulse"
-VERSION="0.5.0"
+VERSION="0.5.1"
 ARCH="$(dpkg --print-architecture)"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -20,9 +20,10 @@ fi
 
 rm -rf "${BUILD_ROOT}"
 mkdir -p "${PKG_DIR}/DEBIAN" "${PKG_DIR}/usr/bin" "${PKG_DIR}/usr/share/applications" \
-    "${PKG_DIR}/usr/share/icons/hicolor/scalable/apps" "${PKG_DIR}/usr/share/metainfo" "${OUT_DIR}"
+    "${PKG_DIR}/usr/share/icons/hicolor/scalable/apps" "${PKG_DIR}/usr/share/metainfo" "${PKG_DIR}/usr/share/pixmaps" "${OUT_DIR}"
 
 install -m 644 "${SCRIPT_DIR}/data/syspulse.svg" "${PKG_DIR}/usr/share/icons/hicolor/scalable/apps/${APP_NAME}.svg"
+install -m 644 "${SCRIPT_DIR}/data/syspulse.svg" "${PKG_DIR}/usr/share/pixmaps/${APP_NAME}.svg"
 install -m 644 "${SCRIPT_DIR}/data/syspulse.metainfo.xml" "${PKG_DIR}/usr/share/metainfo/io.github.syspulse.App.metainfo.xml"
 
 cp "${BIN_SRC}" "${PKG_DIR}/usr/bin/${APP_NAME}"

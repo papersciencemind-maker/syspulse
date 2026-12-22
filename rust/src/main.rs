@@ -15,6 +15,7 @@ const USAGE: &str = "SysPulse — lightweight system monitor\n\n\
 Usage: syspulse [OPTION]\n\
   --install-shortcut   bind Ctrl+Shift+Esc to SysPulse (Cinnamon, current user)\n\
   --remove-shortcut    remove that key binding\n\
+  --new-instance       open a separate window even if SysPulse is already running
   --version            print the version\n\
   --help               show this help";
 
@@ -27,6 +28,10 @@ fn main() {
             }
             "--help" | "-h" => {
                 println!("{USAGE}");
+                return;
+            }
+            "--new-instance" => {
+                run_gui(true);
                 return;
             }
             "--install-shortcut" => shortcut::install().map(|()| "Ctrl+Shift+Esc now opens SysPulse."),
@@ -42,9 +47,20 @@ fn main() {
         }
         return;
     }
+    run_gui(false);
+}
+
+fn run_gui(new_instance: bool) {
+    let flags = if new_instance {
+        gtk::gio::ApplicationFlags::NON_UNIQUE
+    } else {
+        gtk::gio::ApplicationFlags::empty()
+    };
     let app = gtk::Application::builder()
         .application_id("io.github.syspulse.App")
+        .flags(flags)
         .build();
     app.connect_activate(ui::main_window::build_ui);
-    app.run();
+    // The option was already consumed above; do not hand it to GTK.
+    app.run_with_args::<&str>(&[]);
 }

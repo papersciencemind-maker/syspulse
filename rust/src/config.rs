@@ -16,6 +16,8 @@ pub struct AppConfig {
     /// Sort of the Processes / Details tables as "column:asc|desc" (GTK model column index).
     pub proc_sort: String,
     pub details_sort: String,
+    /// "auto" (follow the system), "light" or "dark".
+    pub theme: String,
 }
 
 impl Default for AppConfig {
@@ -31,6 +33,7 @@ impl Default for AppConfig {
             show_per_core: true,
             proc_sort: "5:desc".into(),
             details_sort: "0:asc".into(),
+            theme: "auto".into(),
         }
     }
 }
@@ -87,6 +90,7 @@ impl AppConfig {
                 "show_per_core" => cfg.show_per_core = val != "false",
                 "proc_sort" if valid_sort(val) => cfg.proc_sort = val.to_string(),
                 "details_sort" if valid_sort(val) => cfg.details_sort = val.to_string(),
+                "theme" if ["auto", "light", "dark"].contains(&val) => cfg.theme = val.to_string(),
                 _ => {}
             }
         }
@@ -95,7 +99,7 @@ impl AppConfig {
 
     pub fn render(&self) -> String {
         format!(
-            "window_width={}\nwindow_height={}\nwindow_maximized={}\nperf_paned_pos={}\nrefresh_ms={}\nlast_tab={}\ngroup_by_app={}\nshow_per_core={}\nproc_sort={}\ndetails_sort={}\n",
+            "window_width={}\nwindow_height={}\nwindow_maximized={}\nperf_paned_pos={}\nrefresh_ms={}\nlast_tab={}\ngroup_by_app={}\nshow_per_core={}\nproc_sort={}\ndetails_sort={}\ntheme={}\n",
             self.window_width.max(760),
             self.window_height.max(480),
             self.window_maximized,
@@ -105,7 +109,8 @@ impl AppConfig {
             self.group_by_app,
             self.show_per_core,
             self.proc_sort,
-            self.details_sort
+            self.details_sort,
+            self.theme
         )
     }
 

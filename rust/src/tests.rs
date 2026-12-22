@@ -187,3 +187,15 @@ fn test_shortcut_list_editing() {
     assert_eq!(without_entry(&added), l);
     assert_eq!(format_list(&[]), "[]");
 }
+
+#[test]
+fn test_theme_twins() {
+    use crate::ui::theme::{variant_candidates, Mode};
+    assert_eq!(variant_candidates("WhiteSur-Light-solid", true)[0], "WhiteSur-Dark-solid");
+    assert!(variant_candidates("Mint-Y", true).contains(&"Mint-Y-Dark".to_string()));
+    assert!(variant_candidates("Mint-Y-Dark", false).contains(&"Mint-Y".to_string()));
+    assert!(variant_candidates("Mint-Y-Dark", true).is_empty());
+    assert!(variant_candidates("WhiteSur-Light", false).is_empty());
+    assert_eq!(Mode::parse("dark"), Mode::Dark);
+    assert_eq!(Mode::parse("nonsense"), Mode::Auto);
+}
