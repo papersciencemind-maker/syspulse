@@ -32,3 +32,6 @@ A second launch raises the already open window (`syspulse --new-instance` opens 
 ```bash
 cd rust && cargo test && cargo clippy --release
 ```
+
+## License
+MIT, see `LICENSE`.

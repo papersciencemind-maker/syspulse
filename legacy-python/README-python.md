@@ -30,7 +30,7 @@ chmod +x install.sh && ./install.sh
 ```
 
 > **Gợi ý phím tắt giống Windows:** mở *System Settings → Keyboard → Shortcuts → Custom Shortcuts* và gán `Ctrl+Shift+Esc` trỏ tới:
-> `python3 "/home/jim/AI_WORK/Task Manager/run.py"`
+> `python3 /path/to/legacy-python/run.py`
 
 ## Chạy unit test
 
