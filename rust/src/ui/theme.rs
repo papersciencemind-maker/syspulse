@@ -101,12 +101,24 @@ fn theme_exists(name: &str) -> bool {
 }
 
 thread_local! {
+    /// (GTK theme name, prefer-dark) GTK reported before SysPulse touched anything.
     static ORIGINAL: std::cell::RefCell<Option<(String, bool)>> = const { std::cell::RefCell::new(None) };
+    static MODE: std::cell::Cell<Mode> = const { std::cell::Cell::new(Mode::Auto) };
+    static WATCH: std::cell::RefCell<Option<gtk::gio::Settings>> = const { std::cell::RefCell::new(None) };
 }
 
-/// Apply `mode` to this application's GTK settings. The system theme is never changed.
-pub fn apply_mode(mode: Mode) {
-    let Some(settings) = gtk::Settings::default() else { return };
+const IFACE_SCHEMA: &str = "org.cinnamon.desktop.interface";
+
+fn iface_settings() -> Option<gtk::gio::Settings> {
+    let src = gtk::gio::SettingsSchemaSource::default()?;
+    src.lookup(IFACE_SCHEMA, true)?;
+    Some(gtk::gio::Settings::new(IFACE_SCHEMA))
+}
+
+/// The theme the desktop is using right now. Read from the desktop settings (so a theme change
+/// made while SysPulse is open is seen); GTK's own value is only the fallback because SysPulse
+/// itself overwrites it.
+fn system_theme(settings: &gtk::Settings) -> (String, bool) {
     let (orig_name, orig_dark) = ORIGINAL.with(|o| {
         o.borrow_mut()
             .get_or_insert_with(|| {
@@ -117,18 +129,37 @@ pub fn apply_mode(mode: Mode) {
             })
             .clone()
     });
+    match iface_settings().map(|g| g.string("gtk-theme").to_string()) {
+        Some(n) if !n.is_empty() => (n, orig_dark),
+        _ => (orig_name, orig_dark),
+    }
+}
+
+/// Apply `mode` to this application's GTK settings. The system theme is never changed.
+pub fn apply_mode(mode: Mode) {
+    let Some(settings) = gtk::Settings::default() else { return };
+    MODE.with(|m| m.set(mode));
+    let (base, base_dark) = system_theme(&settings);
     match mode {
         Mode::Auto => {
-            settings.set_gtk_theme_name(Some(&orig_name));
-            settings.set_gtk_application_prefer_dark_theme(orig_dark);
+            settings.set_gtk_theme_name(Some(&base));
+            settings.set_gtk_application_prefer_dark_theme(base_dark);
         }
         Mode::Light | Mode::Dark => {
             let dark = mode == Mode::Dark;
-            let twin = variant_candidates(&orig_name, dark)
+            let twin = variant_candidates(&base, dark)
                 .into_iter()
                 .find(|c| theme_exists(c));
-            settings.set_gtk_theme_name(Some(twin.as_deref().unwrap_or(&orig_name)));
+            settings.set_gtk_theme_name(Some(twin.as_deref().unwrap_or(&base)));
             settings.set_gtk_application_prefer_dark_theme(dark);
         }
     }
+}
+
+/// Re-apply the chosen mode whenever the desktop theme changes (for example MacMint switching
+/// between Light and Dark), so "Auto" really follows the system and Light/Dark follow its twin.
+pub fn watch_system_theme() {
+    let Some(g) = iface_settings() else { return };
+    g.connect_changed(Some("gtk-theme"), |_, _| apply_mode(MODE.with(|m| m.get())));
+    WATCH.with(|w| *w.borrow_mut() = Some(g));
 }

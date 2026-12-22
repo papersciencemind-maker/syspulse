@@ -2,7 +2,7 @@
 set -euo pipefail
 
 APP_NAME="syspulse"
-VERSION="0.5.1"
+VERSION="0.5.2"
 ARCH="$(dpkg --print-architecture)"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

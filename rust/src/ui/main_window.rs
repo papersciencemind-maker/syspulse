@@ -14,7 +14,7 @@ use crate::ui::performance_tab::PerformanceTab;
 use crate::ui::processes_tab::ProcessesTab;
 use crate::ui::services_tab::ServicesTab;
 use crate::ui::startup_tab::StartupTab;
-use crate::ui::theme::{apply_mode, apply_theme, Mode};
+use crate::ui::theme::{apply_mode, apply_theme, watch_system_theme, Mode};
 
 pub fn build_ui(app: &gtk::Application) {
     // A second launch (for example from the keyboard shortcut) raises the open window.
@@ -25,6 +25,7 @@ pub fn build_ui(app: &gtk::Application) {
     apply_theme();
     let cfg = AppConfig::load();
     apply_mode(Mode::parse(&cfg.theme));
+    watch_system_theme();
 
     let win = gtk::ApplicationWindow::new(app);
     win.set_title("SysPulse");
