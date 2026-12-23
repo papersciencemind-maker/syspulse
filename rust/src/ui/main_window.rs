@@ -18,7 +18,10 @@ use crate::ui::theme::{apply_mode, apply_theme, watch_system_theme, Mode};
 
 pub fn build_ui(app: &gtk::Application) {
     // A second launch (for example from the keyboard shortcut) raises the open window.
+    // If it sits on another workspace it comes here, rather than taking you there.
     if let Some(existing) = app.windows().first() {
+        existing.stick();
+        existing.unstick();
         existing.present();
         return;
     }
