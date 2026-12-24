@@ -199,3 +199,41 @@ fn test_theme_twins() {
     assert_eq!(Mode::parse("dark"), Mode::Dark);
     assert_eq!(Mode::parse("nonsense"), Mode::Auto);
 }
+
+#[test]
+fn test_service_list_columns() {
+    use crate::core::services::parse_units;
+    let text = "a.service      loaded    active   running   Accounts Service\nb.service  not-found inactive dead    b.service\n\n";
+    let l = parse_units(text, "system");
+    assert_eq!(l.len(), 2);
+    assert_eq!((l[0].load.as_str(), l[0].active.as_str(), l[0].sub.as_str()), ("loaded", "active", "running"));
+    assert_eq!(l[0].description, "Accounts Service");
+    assert_eq!(l[1].active, "inactive");
+}
+
+#[test]
+fn test_startup_desktop_filter_and_session_parts() {
+    use crate::core::startup::{is_session_part, shown_in};
+    assert!(shown_in("", "", "X-Cinnamon"));
+    assert!(shown_in("GNOME;X-Cinnamon;", "", "X-Cinnamon"));
+    assert!(!shown_in("GNOME;Unity;MATE;", "", "X-Cinnamon"));
+    assert!(!shown_in("", "KDE;X-Cinnamon;", "X-Cinnamon"));
+    assert!(shown_in("MATE;", "", ""), "unknown desktop hides nothing");
+    assert!(is_session_part("x.desktop", "/usr/bin/csd-power"));
+    assert!(is_session_part("polkit-gnome-authentication-agent-1.desktop", "/usr/lib/agent"));
+    assert!(!is_session_part("blueman.desktop", "blueman-applet"));
+}
+
+#[test]
+fn test_tree_rows_to_drop() {
+    use crate::ui::details_tab::rows_to_drop;
+    use std::collections::HashMap;
+    let placed: HashMap<i32, Option<i32>> =
+        [(1, None), (10, Some(1)), (20, Some(10)), (30, Some(1))].into();
+    assert!(rows_to_drop(&placed, &placed).is_empty());
+    // 10 exits and 20 is adopted by 1: the branch under 10 goes, 1 and 30 stay.
+    let wanted: HashMap<i32, Option<i32>> = [(1, None), (20, Some(1)), (30, Some(1))].into();
+    let mut gone: Vec<i32> = rows_to_drop(&placed, &wanted).into_iter().collect();
+    gone.sort_unstable();
+    assert_eq!(gone, vec![10, 20]);
+}

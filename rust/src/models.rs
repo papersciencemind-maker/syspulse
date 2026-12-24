@@ -113,6 +113,8 @@ pub struct StartupEntry {
     pub enabled: bool,
     pub scope: String,
     pub path: String,
+    /// False when OnlyShowIn / NotShowIn keeps it from starting on this desktop.
+    pub runs_here: bool,
 }
 
 #[derive(Clone, Debug)]

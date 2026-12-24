@@ -15,29 +15,34 @@ pub fn list_services(scope: &str) -> Result<Vec<ServiceInfo>, String> {
     if !out.status.success() && stdout.trim().is_empty() {
         return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
     }
+    Ok(parse_units(&stdout, scope))
+}
+
+/// Parse `systemctl list-units --plain --no-legend`, whose columns are padded with several spaces.
+pub fn parse_units(text: &str, scope: &str) -> Vec<ServiceInfo> {
     let mut list = Vec::new();
-    for line in stdout.lines() {
-        let t = line.trim();
-        if t.is_empty() {
-            continue;
-        }
-        let mut parts = t.splitn(5, |c: char| c.is_whitespace());
-        let (Some(unit), Some(load), Some(active), Some(sub)) =
-            (parts.next(), parts.next(), parts.next(), parts.next())
-        else {
+    for line in text.lines() {
+        let mut rest = line;
+        let mut next = || {
+            let t = rest.trim_start();
+            let end = t.find(char::is_whitespace).unwrap_or(t.len());
+            let (word, tail) = t.split_at(end);
+            rest = tail;
+            (!word.is_empty()).then_some(word)
+        };
+        let (Some(unit), Some(load), Some(active), Some(sub)) = (next(), next(), next(), next()) else {
             continue;
         };
-        let description = parts.next().unwrap_or("").trim().to_string();
         list.push(ServiceInfo {
             unit: unit.to_string(),
             load: load.to_string(),
             active: active.to_string(),
             sub: sub.to_string(),
-            description,
+            description: rest.trim().to_string(),
             scope: scope.to_string(),
         });
     }
-    Ok(list)
+    list
 }
 
 pub fn control_service(unit: &str, action: &str, scope: &str) -> Result<(), String> {

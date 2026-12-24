@@ -11,6 +11,8 @@ use crate::models::{DiskInfo, GpuInfo, NetInterfaceInfo, SystemSnapshot};
 use crate::ui::charts::{LineChart, MemoryBar};
 
 const GPU_COLORS: [&str; 4] = ["#10b981", "#06b6d4", "#f59e0b", "#ec4899"];
+/// Narrowest sidebar that still shows names such as "GPU 0 · Intel UHD" whole.
+pub const SIDEBAR_MIN: i32 = 310;
 const DISK_COLOR: &str = "#f59e0b";
 const NET_RX_COLOR: &str = "#0ea5e9";
 const NET_TX_COLOR: &str = "#f43f5e";
@@ -174,7 +176,7 @@ impl PerformanceTab {
     pub fn new(show_per_core: bool, paned_pos: i32) -> Rc<Self> {
         let root = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         let paned = gtk::Paned::new(gtk::Orientation::Horizontal);
-        paned.set_position(paned_pos.clamp(180, 460));
+        paned.set_position(paned_pos.clamp(SIDEBAR_MIN, 460));
         root.pack_start(&paned, true, true, 0);
 
         let sidebar = gtk::ListBox::new();
@@ -182,7 +184,7 @@ impl PerformanceTab {
         sidebar.style_context().add_class("perf-sidebar");
         let side_scroll = gtk::ScrolledWindow::new(gtk::Adjustment::NONE, gtk::Adjustment::NONE);
         side_scroll.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
-        side_scroll.set_size_request(190, -1);
+        side_scroll.set_size_request(SIDEBAR_MIN, -1);
         side_scroll.add(&sidebar);
         paned.pack1(&side_scroll, false, false);
 
@@ -298,10 +300,11 @@ impl PerformanceTab {
 
         let mem_main_chart = LineChart::new("#8b5cf6", "", true, 150, false, true);
         mem_page.pack_start(&mem_main_chart.widget, true, true, 0);
-        let mem_bar = MemoryBar::new("#8b5cf6", "#c4b5fd");
+        let mem_bar = MemoryBar::new("#8b5cf6");
         mem_page.pack_start(&mem_bar.widget, false, false, 0);
 
-        let legend = gtk::Label::new(Some("■ Used   ■ Cached + Buffers   □ Available"));
+        let legend = gtk::Label::new(None);
+        legend.set_markup("<span foreground='#8b5cf6'>■</span> In use   □ Available (includes cache)");
         legend.set_xalign(0.0);
         legend.style_context().add_class("dim-label");
         mem_page.pack_start(&legend, false, false, 0);
@@ -560,7 +563,7 @@ impl PerformanceTab {
         let label = if g.short_name.is_empty() {
             format!("GPU {idx}")
         } else {
-            format!("GPU {idx} · {}", g.short_name)
+            format!("GPU {idx} · {}", g.short_name.trim_end_matches(" Graphics"))
         };
         let row = make_sidebar_row(&label, &side_sub, &spark);
         row.show_all();
@@ -593,7 +596,7 @@ impl PerformanceTab {
         bx.pack_start(&chart.widget, true, true, 0);
 
         let vram_bar = if g.memory_total_bytes.is_some_and(|t| t > 0) {
-            let b = MemoryBar::new(color, color);
+            let b = MemoryBar::new(color);
             bx.pack_start(&b.widget, false, false, 0);
             Some(b)
         } else {
@@ -678,7 +681,7 @@ impl PerformanceTab {
         );
         set_stat(
             &self.lbl_cpu_load,
-            &format!("{:.2} / {:.2} / {:.2}", cpu.load_avg.0, cpu.load_avg.1, cpu.load_avg.2),
+            &format!("{:.1} / {:.1} / {:.1}", cpu.load_avg.0, cpu.load_avg.1, cpu.load_avg.2),
         );
         set_stat(&self.lbl_cpu_procs, &cpu.total_processes.to_string());
         set_stat(&self.lbl_cpu_threads, &cpu.total_threads.to_string());
@@ -700,11 +703,8 @@ impl PerformanceTab {
             .set_text(&format!("{used_gb:.1}/{total_gb:.1} GB ({:.0}%)", mem.percent));
         self.mem_total_lbl.set_text(&format!("{total_gb:.1} GB total"));
         self.mem_main_chart.set_data(&snap.mem_history, None);
-        self.mem_bar.set_values(
-            mem.used_bytes as f64,
-            (mem.cached_bytes + mem.buffers_bytes) as f64,
-            mem.total_bytes as f64,
-        );
+        self.mem_bar
+            .set_values(mem.used_bytes as f64, mem.total_bytes as f64);
         set_stat(
             &self.lbl_mem_used,
             &format!("{} ({:.0}%)", format_bytes(mem.used_bytes as f64), mem.percent),
@@ -813,7 +813,7 @@ impl PerformanceTab {
                 let vram_txt = match (g.memory_used_bytes, g.memory_total_bytes) {
                     (Some(u), Some(t)) if t > 0 => {
                         if let Some(ref b) = w.vram_bar {
-                            b.set_values(u as f64, 0.0, t as f64);
+                            b.set_values(u as f64, t as f64);
                         }
                         format!("{} / {}", format_bytes(u as f64), format_bytes(t as f64))
                     }

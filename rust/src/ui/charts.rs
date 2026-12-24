@@ -202,14 +202,13 @@ impl LineChart {
 #[derive(Clone)]
 pub struct MemoryBar {
     pub widget: gtk::DrawingArea,
-    vals: Rc<RefCell<(f64, f64, f64)>>,
+    vals: Rc<RefCell<(f64, f64)>>,
 }
 
 impl MemoryBar {
-    pub fn new(color_used: &str, color_cached: &str) -> Self {
+    pub fn new(color_used: &str) -> Self {
         let rgb_u = hex_to_rgb(color_used);
-        let rgb_c = hex_to_rgb(color_cached);
-        let vals: Rc<RefCell<(f64, f64, f64)>> = Rc::new(RefCell::new((0.0, 0.0, 1.0)));
+        let vals: Rc<RefCell<(f64, f64)>> = Rc::new(RefCell::new((0.0, 1.0)));
         let area = gtk::DrawingArea::new();
         area.set_size_request(-1, 18);
         area.set_hexpand(true);
@@ -220,7 +219,7 @@ impl MemoryBar {
             let w = alloc.width() as f64;
             let h = alloc.height() as f64;
             let dark = is_dark(widget);
-            let (used, cached, total) = *v2.borrow();
+            let (used, total) = *v2.borrow();
             let total = total.max(1.0);
 
             let _ = cr.save();
@@ -236,14 +235,10 @@ impl MemoryBar {
             let _ = cr.fill();
 
             let uw = ((used / total) * w).min(w);
-            let cw = ((cached / total) * w).min((w - uw).max(0.0));
             cr.set_source_rgba(rgb_u.0, rgb_u.1, rgb_u.2, 0.92);
             cr.rectangle(0.0, 0.0, uw, h);
             let _ = cr.fill();
 
-            cr.set_source_rgba(rgb_c.0, rgb_c.1, rgb_c.2, 0.65);
-            cr.rectangle(uw, 0.0, cw, h);
-            let _ = cr.fill();
             let _ = cr.restore();
 
             rounded_rect(cr, 0.5, 0.5, w - 1.0, h - 1.0, 6.0);
@@ -256,8 +251,8 @@ impl MemoryBar {
         Self { widget: area, vals }
     }
 
-    pub fn set_values(&self, used: f64, cached: f64, total: f64) {
-        *self.vals.borrow_mut() = (used.max(0.0), cached.max(0.0), total.max(1.0));
+    pub fn set_values(&self, used: f64, total: f64) {
+        *self.vals.borrow_mut() = (used.max(0.0), total.max(1.0));
         if self.widget.is_mapped() {
             self.widget.queue_draw();
         }

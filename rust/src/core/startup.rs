@@ -11,6 +11,28 @@ pub fn user_autostart_dir() -> PathBuf {
     PathBuf::from(home).join(".config/autostart")
 }
 
+/// Whether an entry with these OnlyShowIn / NotShowIn lists starts on `desktop`
+/// (XDG_CURRENT_DESKTOP, colon separated). An unknown desktop hides nothing.
+pub fn shown_in(only: &str, not: &str, desktop: &str) -> bool {
+    let plain = |s: &str| s.trim().trim_start_matches("X-").to_lowercase();
+    let here: Vec<String> = desktop.split(':').map(plain).filter(|s| !s.is_empty()).collect();
+    if here.is_empty() {
+        return true;
+    }
+    let lists = |list: &str| list.split(';').map(plain).any(|d| here.contains(&d));
+    (only.trim().is_empty() || lists(only)) && !lists(not)
+}
+
+/// Parts of the desktop session that are easy to switch off by mistake and hard to miss afterwards.
+pub fn is_session_part(id: &str, command: &str) -> bool {
+    let program = command.split_whitespace().next().unwrap_or("");
+    let program = program.rsplit('/').next().unwrap_or("");
+    program.starts_with("csd-")
+        || ["cinnamon", "polkit", "at-spi", "gnome-keyring"]
+            .iter()
+            .any(|k| id.to_lowercase().contains(k))
+}
+
 pub fn parse_autostart_file(path: &Path, scope: &str) -> Option<StartupEntry> {
     let text = fs::read_to_string(path).ok()?;
     let mut in_main = false;
@@ -20,6 +42,8 @@ pub fn parse_autostart_file(path: &Path, scope: &str) -> Option<StartupEntry> {
     let mut command = String::new();
     let mut comment = String::new();
     let mut found_section = false;
+    let mut only_show_in = String::new();
+    let mut not_show_in = String::new();
 
     for line in text.lines() {
         let t = line.trim();
@@ -35,6 +59,8 @@ pub fn parse_autostart_file(path: &Path, scope: &str) -> Option<StartupEntry> {
         }
         let Some((k, v)) = t.split_once('=') else { continue };
         match k.trim() {
+            "OnlyShowIn" => only_show_in = v.trim().to_string(),
+            "NotShowIn" => not_show_in = v.trim().to_string(),
             "Hidden" => hidden = v.trim().eq_ignore_ascii_case("true"),
             "X-GNOME-Autostart-enabled" => gnome_enabled = !v.trim().eq_ignore_ascii_case("false"),
             "Name" if name.is_empty() => name = v.trim().to_string(),
@@ -57,6 +83,11 @@ pub fn parse_autostart_file(path: &Path, scope: &str) -> Option<StartupEntry> {
         enabled: !hidden && gnome_enabled,
         scope: scope.to_string(),
         path: path.to_string_lossy().to_string(),
+        runs_here: shown_in(
+            &only_show_in,
+            &not_show_in,
+            &std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default(),
+        ),
     })
 }
 

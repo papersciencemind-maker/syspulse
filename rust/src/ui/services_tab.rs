@@ -9,6 +9,8 @@ use gtk::prelude::*;
 use crate::core::bg;
 use crate::core::services::{control_service, list_services, service_logs};
 use crate::models::ServiceInfo;
+use crate::ui::confirm;
+use crate::ui::segmented::Segmented;
 
 pub struct ServicesTab {
     pub widget: gtk::Box,
@@ -31,25 +33,17 @@ impl ServicesTab {
         search.set_max_width_chars(34);
         toolbar.pack_start(&search, true, true, 0);
 
-        let scope_combo = gtk::ComboBoxText::new();
-        scope_combo.append(Some("system"), "System");
-        scope_combo.append(Some("user"), "User");
-        scope_combo.set_active_id(Some("system"));
-        toolbar.pack_start(&scope_combo, false, false, 0);
+        let scope_seg = Segmented::new(&[("system", "System"), ("user", "User")], "system");
+        toolbar.pack_start(&scope_seg.widget, false, false, 0);
 
-        let state_combo = gtk::ComboBoxText::new();
-        for (id, label) in [
-            ("all", "All"),
-            ("active", "Active"),
-            ("inactive", "Inactive"),
-            ("failed", "Failed"),
-        ] {
-            state_combo.append(Some(id), label);
-        }
-        state_combo.set_active_id(Some("all"));
-        toolbar.pack_start(&state_combo, false, false, 0);
+        let state_seg = Segmented::new(
+            &[("all", "All"), ("active", "Active"), ("inactive", "Inactive"), ("failed", "Failed")],
+            "all",
+        );
+        toolbar.pack_start(&state_seg.widget, false, false, 0);
 
         let refresh_btn = gtk::Button::with_label("Refresh");
+        refresh_btn.style_context().add_class("sp-btn");
         toolbar.pack_end(&refresh_btn, false, false, 0);
         root.pack_start(&toolbar, false, false, 0);
 
@@ -95,8 +89,9 @@ impl ServicesTab {
         let btn_start = gtk::Button::with_label("Start");
         let btn_stop = gtk::Button::with_label("Stop");
         let btn_restart = gtk::Button::with_label("Restart");
-        for b in [&btn_logs, &btn_start, &btn_stop, &btn_restart] {
+        for b in [&btn_stop, &btn_restart, &btn_start, &btn_logs] {
             b.set_sensitive(false);
+            b.style_context().add_class("sp-btn");
             actions.pack_end(b, false, false, 0);
         }
         root.pack_start(&actions, false, false, 0);
@@ -105,13 +100,10 @@ impl ServicesTab {
             let services = Rc::clone(&services);
             let store = store.clone();
             let search = search.clone();
-            let state_combo = state_combo.clone();
+            let state_seg = state_seg.clone();
             Rc::new(move || {
                 let q = search.text().to_string().to_lowercase();
-                let st = state_combo
-                    .active_id()
-                    .map(|s| s.to_string())
-                    .unwrap_or_else(|| "all".into());
+                let st = state_seg.active();
                 store.clear();
                 for s in services.borrow().iter() {
                     if st != "all" && s.active != st {
@@ -141,13 +133,10 @@ impl ServicesTab {
         let refresh = {
             let services = Rc::clone(&services);
             let populate = Rc::clone(&populate);
-            let scope_combo = scope_combo.clone();
+            let scope_seg = scope_seg.clone();
             let status_label = status_label.clone();
             Rc::new(move || {
-                let scope = scope_combo
-                    .active_id()
-                    .map(|s| s.to_string())
-                    .unwrap_or_else(|| "system".into());
+                let scope = scope_seg.active();
                 status_label.set_text("Loading services…");
                 let services = Rc::clone(&services);
                 let populate = Rc::clone(&populate);
@@ -187,11 +176,11 @@ impl ServicesTab {
         }
         {
             let p = Rc::clone(&populate);
-            state_combo.connect_changed(move |_| p());
+            state_seg.connect_changed(move |_| p());
         }
         {
             let r = Rc::clone(&refresh);
-            scope_combo.connect_changed(move |_| r());
+            scope_seg.connect_changed(move |_| r());
         }
         {
             let r = Rc::clone(&refresh);
@@ -204,17 +193,20 @@ impl ServicesTab {
             (&btn_restart, "restart"),
         ] {
             let tree = tree.clone();
-            let scope_combo = scope_combo.clone();
+            let scope_seg = scope_seg.clone();
             let refresh = Rc::clone(&refresh);
             let status_label = status_label.clone();
             let action = act.to_string();
             btn.connect_clicked(move |_| {
                 if let Some((model, iter)) = tree.selection().selected() {
                     let unit = model.value(&iter, 0).get::<String>().unwrap_or_default();
-                    let scope = scope_combo
-                        .active_id()
-                        .map(|s| s.to_string())
-                        .unwrap_or_else(|| "system".into());
+                    let scope = scope_seg.active();
+                    if action != "start" {
+                        let verb = if action == "stop" { "Stop" } else { "Restart" };
+                        if !confirm(&tree, &format!("{verb} {unit}?"), "") {
+                            return;
+                        }
+                    }
                     status_label.set_text(&format!("{action} {unit}… (an authorization prompt may be open)"));
                     let status_label = status_label.clone();
                     let refresh = Rc::clone(&refresh);
@@ -233,15 +225,12 @@ impl ServicesTab {
 
         {
             let tree = tree.clone();
-            let scope_combo = scope_combo.clone();
+            let scope_seg = scope_seg.clone();
             let root_ref = root.clone();
             btn_logs.connect_clicked(move |_| {
                 if let Some((model, iter)) = tree.selection().selected() {
                     let unit = model.value(&iter, 0).get::<String>().unwrap_or_default();
-                    let scope = scope_combo
-                        .active_id()
-                        .map(|s| s.to_string())
-                        .unwrap_or_else(|| "system".into());
+                    let scope = scope_seg.active();
                     let root_ref = root_ref.clone();
                     let u2 = unit.clone();
                     bg::run(move || service_logs(&u2, &scope, 30), move |logs| {

@@ -149,6 +149,9 @@ impl ProcessesTab {
         let force_btn = gtk::Button::with_label("Force Kill");
         let end_btn = gtk::Button::with_label("End Task");
         end_btn.style_context().add_class("destructive-action");
+        for b in [&props_btn, &force_btn, &end_btn] {
+            b.style_context().add_class("sp-btn");
+        }
         props_btn.set_sensitive(false);
         force_btn.set_sensitive(false);
         end_btn.set_sensitive(false);

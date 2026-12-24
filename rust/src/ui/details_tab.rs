@@ -1,6 +1,6 @@
 //! Details tab: flat & Tree View power-user process table with renice, pause/resume, copy cmd.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -11,6 +11,7 @@ use crate::core::bg;
 use crate::core::actions::{collect_process_tree, pause_resume, send_signal, set_nice};
 use crate::format::{format_bytes, format_rate};
 use crate::models::{ProcessInfo, SystemSnapshot};
+use crate::ui::confirm;
 
 pub struct DetailsTab {
     pub widget: gtk::Box,
@@ -18,6 +19,10 @@ pub struct DetailsTab {
     tree: gtk::TreeView,
     row_iters: RefCell<HashMap<i32, gtk::TreeIter>>,
     row_fingerprints: RefCell<HashMap<i32, String>>,
+    /// Tree View: the parent each row currently sits under.
+    placed: RefCell<HashMap<i32, Option<i32>>>,
+    /// Whether the store holds the nested tree (a search shows the flat list).
+    showing_tree: Cell<bool>,
     procs_by_pid: Rc<RefCell<HashMap<i32, ProcessInfo>>>,
     last_snapshot: Rc<RefCell<Option<SystemSnapshot>>>,
     tree_mode: Rc<RefCell<bool>>,
@@ -98,6 +103,10 @@ impl DetailsTab {
             gtk::prelude::CellLayoutExt::pack_start(&c, &r, true);
             gtk::prelude::CellLayoutExt::add_attribute(&c, &r, "text", txt_col);
             tree.append_column(&c);
+            if title == "Name" {
+                // Tree View indents here, not in the narrow PID column.
+                tree.set_expander_column(Some(&c));
+            }
         }
 
         let scroller = gtk::ScrolledWindow::new(gtk::Adjustment::NONE, gtk::Adjustment::NONE);
@@ -120,15 +129,17 @@ impl DetailsTab {
         let btn_kill = gtk::Button::with_label("End Task");
         btn_tree_kill.style_context().add_class("destructive-action");
         btn_kill.style_context().add_class("destructive-action");
+        // Packed from the end: End Task is the rightmost, Copy Cmd the leftmost.
         for b in [
-            &btn_copy,
-            &btn_pause,
-            &btn_resume,
-            &btn_nice,
-            &btn_tree_kill,
             &btn_kill,
+            &btn_tree_kill,
+            &btn_nice,
+            &btn_resume,
+            &btn_pause,
+            &btn_copy,
         ] {
             b.set_sensitive(false);
+            b.style_context().add_class("sp-btn");
             bar.pack_end(b, false, false, 0);
         }
         root.pack_start(&bar, false, false, 0);
@@ -139,6 +150,8 @@ impl DetailsTab {
             tree,
             row_iters: RefCell::new(HashMap::new()),
             row_fingerprints: RefCell::new(HashMap::new()),
+            placed: RefCell::new(HashMap::new()),
+            showing_tree: Cell::new(false),
             procs_by_pid: Rc::new(RefCell::new(HashMap::new())),
             last_snapshot: Rc::new(RefCell::new(None)),
             tree_mode: Rc::new(RefCell::new(false)),
@@ -175,14 +188,9 @@ impl DetailsTab {
             let t = Rc::clone(&tab);
             tree_check.connect_toggled(move |btn| {
                 *t.tree_mode.borrow_mut() = btn.is_active();
-                t.store.clear();
-                t.row_iters.borrow_mut().clear();
-                t.row_fingerprints.borrow_mut().clear();
-                if let Some(s) = t.last_snapshot.borrow().clone() {
+                let snap = t.last_snapshot.borrow().clone();
+                if let Some(s) = snap {
                     t.update_snapshot(&s);
-                    if *t.tree_mode.borrow() {
-                        t.tree.expand_all();
-                    }
                 }
             });
         }
@@ -224,6 +232,10 @@ impl DetailsTab {
             let t = Rc::clone(&tab);
             btn_kill.connect_clicked(move |_| {
                 if let Some(pid) = t.selected_pid() {
+                    let name = t.process_name(pid);
+                    if !confirm(&t.widget, &format!("End \"{name}\" (PID {pid})?"), "") {
+                        return;
+                    }
                     let fb = t.feedback_label.clone();
                     fb.set_text("Working… (an authorization prompt may be open)");
                     bg::run(move || send_signal(&[pid], false), move |r| match r {
@@ -244,23 +256,12 @@ impl DetailsTab {
                     .map(|p| (p.pid, p.ppid))
                     .collect();
                 let tree_pids = collect_process_tree(root_pid, &pairs);
-                if tree_pids.len() > 1 {
-                    let parent = t
-                        .widget
-                        .toplevel()
-                        .and_then(|w| w.downcast::<gtk::Window>().ok());
-                    let dlg = gtk::MessageDialog::new(
-                        parent.as_ref(),
-                        gtk::DialogFlags::MODAL,
-                        gtk::MessageType::Warning,
-                        gtk::ButtonsType::YesNo,
-                        &format!("Kill PID {root_pid} and {} child process(es)?", tree_pids.len() - 1),
-                    );
-                    let resp = dlg.run();
-                    dlg.close();
-                    if resp != gtk::ResponseType::Yes {
-                        return;
-                    }
+                let question = match tree_pids.len() - 1 {
+                    0 => format!("End \"{}\" (PID {root_pid})?", t.process_name(root_pid)),
+                    n => format!("Kill PID {root_pid} and {n} child process(es)?"),
+                };
+                if !confirm(&t.widget, &question, "") {
+                    return;
                 }
                 let fb = t.feedback_label.clone();
                 fb.set_text("Working… (an authorization prompt may be open)");
@@ -342,6 +343,14 @@ impl DetailsTab {
                 );
             }
         }
+    }
+
+    fn process_name(&self, pid: i32) -> String {
+        self.procs_by_pid
+            .borrow()
+            .get(&pid)
+            .map(|p| p.name.clone())
+            .unwrap_or_default()
     }
 
     fn selected_pid(&self) -> Option<i32> {
@@ -426,8 +435,19 @@ impl DetailsTab {
             })
             .collect();
 
-        if *self.tree_mode.borrow() && q.is_empty() {
+        let as_tree = *self.tree_mode.borrow() && q.is_empty();
+        let switched = as_tree != self.showing_tree.replace(as_tree);
+        if switched {
+            self.store.clear();
+            self.row_iters.borrow_mut().clear();
+            self.row_fingerprints.borrow_mut().clear();
+            self.placed.borrow_mut().clear();
+        }
+        if as_tree {
             self.update_tree(&filtered);
+            if switched {
+                self.tree.expand_all();
+            }
         } else {
             self.update_flat(&filtered);
         }
@@ -484,54 +504,125 @@ impl DetailsTab {
         }
     }
 
+    /// Change only the rows that came, went or changed parent, so open branches, the selection and
+    /// the scroll position stay where the user left them.
     fn update_tree(&self, procs: &[&ProcessInfo]) {
         let by_pid: HashMap<i32, &ProcessInfo> = procs.iter().map(|&p| (p.pid, p)).collect();
-        let new_keys: HashSet<i32> = by_pid.keys().copied().collect();
-        let existing_keys: HashSet<i32> = self.row_iters.borrow().keys().copied().collect();
+        let wanted: HashMap<i32, Option<i32>> = procs
+            .iter()
+            .map(|p| {
+                let parent = (p.ppid != p.pid && by_pid.contains_key(&p.ppid)).then_some(p.ppid);
+                (p.pid, parent)
+            })
+            .collect();
+        let selected = self.selected_pid();
 
-        if new_keys == existing_keys && !existing_keys.is_empty() {
-            let m = self.row_iters.borrow();
-            for p in procs {
-                if let Some(it) = m.get(&p.pid) {
-                    if self.store.iter_is_valid(it) {
-                        self.write_row(it, p);
+        let dropped = rows_to_drop(&self.placed.borrow(), &wanted);
+        {
+            let mut placed = self.placed.borrow_mut();
+            let mut iters = self.row_iters.borrow_mut();
+            let mut fps = self.row_fingerprints.borrow_mut();
+            // Removing a row takes its branch with it, so only remove the top of each dropped branch.
+            for pid in &dropped {
+                let under_dropped = placed
+                    .get(pid)
+                    .copied()
+                    .flatten()
+                    .is_some_and(|parent| dropped.contains(&parent));
+                if !under_dropped {
+                    if let Some(it) = iters.get(pid) {
+                        self.store.remove(it);
                     }
                 }
             }
-            return;
-        }
-
-        let mut children: HashMap<i32, Vec<&ProcessInfo>> = HashMap::new();
-        let mut roots: Vec<&ProcessInfo> = Vec::new();
-        for &p in procs {
-            if by_pid.contains_key(&p.ppid) && p.ppid != p.pid {
-                children.entry(p.ppid).or_default().push(p);
-            } else {
-                roots.push(p);
+            for pid in &dropped {
+                placed.remove(pid);
+                iters.remove(pid);
+                fps.remove(pid);
             }
         }
-        roots.sort_by_key(|p| p.pid);
 
-        self.store.clear();
-        self.row_iters.borrow_mut().clear();
-        self.row_fingerprints.borrow_mut().clear();
-        let mut visited = HashSet::new();
-        let mut stack: Vec<(&ProcessInfo, Option<gtk::TreeIter>)> =
-            roots.into_iter().rev().map(|r| (r, None)).collect();
-        while let Some((p, parent)) = stack.pop() {
-            if !visited.insert(p.pid) {
-                continue;
-            }
-            let it = self.store.append(parent.as_ref());
-            self.write_row(&it, p);
-            self.row_iters.borrow_mut().insert(p.pid, it);
-            if let Some(ch) = children.get(&p.pid) {
-                let mut sorted = ch.clone();
-                sorted.sort_by_key(|c| c.pid);
-                for c in sorted.into_iter().rev() {
-                    stack.push((c, Some(it)));
+        let mut waiting: Vec<i32> = wanted
+            .keys()
+            .filter(|pid| !self.placed.borrow().contains_key(pid))
+            .copied()
+            .collect();
+        waiting.sort_unstable();
+        while !waiting.is_empty() {
+            let before = waiting.len();
+            waiting.retain(|&pid| {
+                let parent = wanted[&pid];
+                if parent.is_some_and(|pp| !self.placed.borrow().contains_key(&pp)) {
+                    return true; // its parent has to go in first
+                }
+                self.insert_row(by_pid[&pid], parent);
+                false
+            });
+            if waiting.len() == before {
+                // A parent loop (should not happen): show these at the top level.
+                for pid in waiting.drain(..) {
+                    self.insert_row(by_pid[&pid], None);
                 }
             }
         }
+
+        for p in procs {
+            let iter = self.row_iters.borrow().get(&p.pid).copied();
+            if let Some(it) = iter {
+                self.write_row(&it, p);
+            }
+        }
+
+        // A row that had to be moved comes back as a new one: select it again.
+        if let Some(pid) = selected.filter(|pid| dropped.contains(pid)) {
+            let iter = self.row_iters.borrow().get(&pid).copied();
+            if let Some(it) = iter {
+                if let Some(path) = self.store.path(&it) {
+                    self.tree.expand_to_path(&path);
+                }
+                self.tree.selection().select_iter(&it);
+            }
+        }
+    }
+
+    fn insert_row(&self, p: &ProcessInfo, parent: Option<i32>) {
+        let parent_iter = parent.and_then(|pp| self.row_iters.borrow().get(&pp).copied());
+        // A parent getting its first child starts open, like the rest of the tree.
+        let first_child = parent_iter
+            .as_ref()
+            .filter(|it| !self.store.iter_has_child(it))
+            .copied();
+        let it = self.store.append(parent_iter.as_ref());
+        self.row_iters.borrow_mut().insert(p.pid, it);
+        self.placed.borrow_mut().insert(p.pid, parent);
+        self.write_row(&it, p);
+        if let Some(path) = first_child.and_then(|it| self.store.path(&it)) {
+            self.tree.expand_row(&path, false);
+        }
+    }
+}
+
+/// Rows that are gone or now belong under another parent, together with everything below them.
+pub fn rows_to_drop(
+    placed: &HashMap<i32, Option<i32>>,
+    wanted: &HashMap<i32, Option<i32>>,
+) -> HashSet<i32> {
+    let mut drop: HashSet<i32> = placed
+        .iter()
+        .filter(|(pid, parent)| wanted.get(pid) != Some(parent))
+        .map(|(pid, _)| *pid)
+        .collect();
+    loop {
+        let below: Vec<i32> = placed
+            .iter()
+            .filter(|(pid, parent)| {
+                !drop.contains(pid) && parent.is_some_and(|pp| drop.contains(&pp))
+            })
+            .map(|(pid, _)| *pid)
+            .collect();
+        if below.is_empty() {
+            return drop;
+        }
+        drop.extend(below);
     }
 }

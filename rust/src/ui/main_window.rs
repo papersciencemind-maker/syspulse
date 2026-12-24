@@ -12,9 +12,27 @@ use crate::models::SystemSnapshot;
 use crate::ui::details_tab::DetailsTab;
 use crate::ui::performance_tab::PerformanceTab;
 use crate::ui::processes_tab::ProcessesTab;
+use crate::ui::segmented::Segmented;
 use crate::ui::services_tab::ServicesTab;
 use crate::ui::startup_tab::StartupTab;
 use crate::ui::theme::{apply_mode, apply_theme, watch_system_theme, Mode};
+
+/// "500" -> "0.5s", "2000" -> "2s".
+fn rate_label(ms: &str) -> String {
+    format!("{}s", ms.parse::<f64>().unwrap_or(1000.0) / 1000.0)
+}
+
+/// MacMint's menu bar applet shows close / minimize / maximize for a maximized window.
+fn menu_bar_has_window_buttons() -> bool {
+    let Some(src) = gtk::gio::SettingsSchemaSource::default() else { return false };
+    if src.lookup("org.cinnamon", true).is_none() {
+        return false;
+    }
+    gtk::gio::Settings::new("org.cinnamon")
+        .strv("enabled-applets")
+        .iter()
+        .any(|a| a.contains(":macmint-menubar@macmint:"))
+}
 
 pub fn build_ui(app: &gtk::Application) {
     // A second launch (for example from the keyboard shortcut) raises the open window.
@@ -61,28 +79,36 @@ pub fn build_ui(app: &gtk::Application) {
     pause_btn.add(&pause_icon);
     header.pack_end(&pause_btn);
 
-    let rate_combo = gtk::ComboBoxText::new();
-    rate_combo.set_tooltip_text(Some("Refresh interval"));
-    for (ms, label) in [("500", "0.5s"), ("1000", "1s"), ("2000", "2s"), ("5000", "5s")] {
-        rate_combo.append(Some(ms), label);
-    }
-    let rate_id = cfg.refresh_ms.to_string();
-    rate_combo.set_active_id(Some(&rate_id));
-    header.pack_end(&rate_combo);
+    // A button showing the current interval; its choices open in a popover.
+    let rate = Segmented::new(
+        &[("500", "0.5s"), ("1000", "1s"), ("2000", "2s"), ("5000", "5s")],
+        &cfg.refresh_ms.to_string(),
+    );
+    let rate_btn = gtk::MenuButton::new();
+    rate_btn.set_label(&rate_label(&rate.active()));
+    let rate_pop = gtk::Popover::new(Some(&rate_btn));
+    rate.widget.set_margin(8);
+    rate.widget.show_all();
+    rate_pop.add(&rate.widget);
+    rate_btn.set_popover(Some(&rate_pop));
+    header.pack_end(&rate_btn);
 
-    let theme_combo = gtk::ComboBoxText::new();
-    theme_combo.set_tooltip_text(Some("Appearance: follow system, light or dark"));
-    for (id, label) in [("auto", "Auto"), ("light", "Light"), ("dark", "Dark")] {
-        theme_combo.append(Some(id), label);
-    }
-    theme_combo.set_active_id(Some(&cfg.theme));
-    theme_combo.connect_changed(|c| {
-        if let Some(id) = c.active_id() {
-            apply_mode(Mode::parse(&id));
-        }
-    });
-    header.pack_end(&theme_combo);
+    let theme = Segmented::new(&[("auto", "Auto"), ("light", "Light"), ("dark", "Dark")], &cfg.theme);
+    theme.widget.set_tooltip_text(Some("Appearance: follow system, light or dark"));
+    theme.widget.style_context().add_class("stack-switcher"); // framed like the tabs
+    theme.widget.set_margin_start(8);
+    theme.connect_changed(|id| apply_mode(Mode::parse(id)));
+    header.pack_end(&theme.widget);
     win.set_titlebar(Some(&header));
+    // Maximized under MacMint: the menu bar already has the window buttons, so do not repeat them.
+    {
+        let header = header.clone();
+        win.connect_window_state_event(move |_, ev| {
+            let maximized = ev.new_window_state().contains(gdk::WindowState::MAXIMIZED);
+            header.set_show_close_button(!(maximized && menu_bar_has_window_buttons()));
+            glib::Propagation::Proceed
+        });
+    }
 
     let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
     let proc_tab = ProcessesTab::new(cfg.group_by_app);
@@ -231,11 +257,13 @@ pub fn build_ui(app: &gtk::Application) {
 
     {
         let h = Rc::clone(&handle);
-        rate_combo.connect_changed(move |combo| {
-            if let Some(id) = combo.active_id() {
-                if let Ok(ms) = id.parse::<u64>() {
-                    h.set_interval_ms(ms);
-                }
+        let btn = rate_btn.clone();
+        let pop = rate_pop.clone();
+        rate.connect_changed(move |id| {
+            if let Ok(ms) = id.parse::<u64>() {
+                h.set_interval_ms(ms);
+                btn.set_label(&rate_label(id));
+                pop.popdown();
             }
         });
     }
@@ -262,8 +290,8 @@ pub fn build_ui(app: &gtk::Application) {
     {
         let h = Rc::clone(&handle);
         let stack_s = stack.clone();
-        let rate_s = rate_combo.clone();
-        let theme_s = theme_combo.clone();
+        let rate_s = rate.clone();
+        let theme_s = theme.clone();
         let proc_s = Rc::clone(&proc_tab);
         let details_s = Rc::clone(&details_tab);
         let perf_s = Rc::clone(&perf_tab);
@@ -274,10 +302,7 @@ pub fn build_ui(app: &gtk::Application) {
             } else {
                 w.size()
             };
-            let refresh_ms = rate_s
-                .active_id()
-                .and_then(|s| s.parse::<u64>().ok())
-                .unwrap_or(1000);
+            let refresh_ms = rate_s.active().parse::<u64>().unwrap_or(1000);
             AppConfig {
                 window_width: width,
                 window_height: height,
@@ -292,10 +317,7 @@ pub fn build_ui(app: &gtk::Application) {
                 show_per_core: perf_s.is_per_core_active(),
                 proc_sort: proc_s.sort_state(),
                 details_sort: details_s.sort_state(),
-                theme: theme_s
-                    .active_id()
-                    .map(|s| s.to_string())
-                    .unwrap_or_else(|| "auto".into()),
+                theme: theme_s.active(),
             }
             .save();
             h.stop();

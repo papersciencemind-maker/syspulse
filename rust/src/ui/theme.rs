@@ -29,6 +29,34 @@ const APP_CSS: &str = r#"
     border-radius: 8px;
     padding: 8px 12px;
 }
+/* Buttons shaped like MacMint Settings': soft rounded ones, red for actions that end something. */
+button.sp-btn {
+    border-radius: 8px;
+    padding: 5px 14px;
+}
+button.sp-seg {
+    padding: 4px 11px;
+}
+button.sp-btn.destructive-action {
+    background: #ff453a;
+    background-image: none;
+    border: none;
+    box-shadow: none;
+    text-shadow: none;
+    color: #ffffff;
+}
+button.sp-btn.destructive-action label {
+    color: #ffffff;
+}
+button.sp-btn.destructive-action:hover {
+    background: shade(#ff453a, 1.08);
+}
+button.sp-btn.destructive-action:active {
+    background: shade(#ff453a, 0.88);
+}
+button.sp-btn.destructive-action:disabled {
+    opacity: 0.45;
+}
 .status-bar {
     padding: 4px 12px;
     font-size: 92%;

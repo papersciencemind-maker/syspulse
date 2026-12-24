@@ -8,8 +8,11 @@ use std::rc::Rc;
 use glib::Type;
 use gtk::prelude::*;
 
-use crate::core::startup::{list_startup_entries, set_startup_enabled, user_autostart_dir};
+use crate::core::startup::{
+    is_session_part, list_startup_entries, set_startup_enabled, user_autostart_dir,
+};
 use crate::models::StartupEntry;
+use crate::ui::confirm;
 
 pub struct StartupTab {
     pub widget: gtk::Box,
@@ -34,6 +37,9 @@ impl StartupTab {
 
         let open_btn = gtk::Button::with_label("Open User Folder");
         let refresh_btn = gtk::Button::with_label("Refresh");
+        for b in [&open_btn, &refresh_btn] {
+            b.style_context().add_class("sp-btn");
+        }
         toolbar.pack_end(&refresh_btn, false, false, 0);
         toolbar.pack_end(&open_btn, false, false, 0);
         root.pack_start(&toolbar, false, false, 0);
@@ -122,8 +128,14 @@ impl StartupTab {
             let populate = Rc::clone(&populate);
             let status_label = status_label.clone();
             Rc::new(move || {
-                let list = list_startup_entries();
+                let mut list = list_startup_entries();
+                let all = list.len();
+                list.retain(|e| e.runs_here);
                 let count = list.len();
+                let skipped = match all - count {
+                    0 => String::new(),
+                    n => format!("; {n} for other desktops not shown"),
+                };
                 let mut map = entries.borrow_mut();
                 map.clear();
                 for e in list {
@@ -132,7 +144,7 @@ impl StartupTab {
                 drop(map);
                 populate();
                 status_label.set_text(&format!(
-                    "{count} startup entries (saved safely to ~/.config/autostart)"
+                    "{count} startup entries{skipped} (saved safely to ~/.config/autostart)"
                 ));
             })
         };
@@ -166,6 +178,18 @@ impl StartupTab {
                     let cur = store.value(&iter, 1).get::<bool>().unwrap_or(false);
                     let entry = entries.borrow().get(&id).cloned();
                     if let Some(e) = entry {
+                        if cur
+                            && is_session_part(&e.id, &e.command)
+                            && !confirm(
+                                &status_label,
+                                &format!("Disable \"{}\"?", e.name),
+                                "It is part of the desktop session. Without it, things such as media keys, \
+                                 power management, display settings or password prompts may stop working \
+                                 after the next login.",
+                            )
+                        {
+                            return;
+                        }
                         match set_startup_enabled(&e, !cur) {
                             Ok(()) => {
                                 status_label.set_text(&format!(

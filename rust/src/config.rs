@@ -3,6 +3,8 @@
 use std::fs;
 use std::path::PathBuf;
 
+use crate::ui::performance_tab::SIDEBAR_MIN;
+
 #[derive(Clone, Debug)]
 pub struct AppConfig {
     pub window_width: i32,
@@ -26,7 +28,7 @@ impl Default for AppConfig {
             window_width: 1120,
             window_height: 700,
             window_maximized: false,
-            perf_paned_pos: 250,
+            perf_paned_pos: SIDEBAR_MIN,
             refresh_ms: 1000,
             last_tab: "processes".into(),
             group_by_app: true,
@@ -71,7 +73,7 @@ impl AppConfig {
                 "window_maximized" => cfg.window_maximized = val == "true",
                 "perf_paned_pos" => {
                     if let Ok(n) = val.parse::<i32>() {
-                        cfg.perf_paned_pos = n.clamp(180, 460);
+                        cfg.perf_paned_pos = n.clamp(SIDEBAR_MIN, 460);
                     }
                 }
                 "refresh_ms" => {
@@ -103,7 +105,7 @@ impl AppConfig {
             self.window_width.max(760),
             self.window_height.max(480),
             self.window_maximized,
-            self.perf_paned_pos.clamp(180, 460),
+            self.perf_paned_pos.clamp(SIDEBAR_MIN, 460),
             self.refresh_ms,
             self.last_tab,
             self.group_by_app,
