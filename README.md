@@ -26,7 +26,6 @@ A second launch raises the already open window (`syspulse --new-instance` opens 
 ## Notes
 - The package gives `intel_gpu_top` and `nethogs` (if installed) file capabilities so GPU and per-process network figures work without root. This applies machine-wide and is removed when SysPulse is removed.
 - Settings live in `~/.config/syspulse/config.ini`.
-- `legacy-python/` holds the earlier Python prototype (Mint Task Manager); it is not part of SysPulse.
 
 ## Develop
 ```bash
