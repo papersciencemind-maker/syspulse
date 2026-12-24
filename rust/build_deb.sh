@@ -13,10 +13,18 @@ PKG_DIR="${BUILD_ROOT}/${APP_NAME}_${VERSION}_${ARCH}"
 OUT_DIR="${ROOT_DIR}/dist"
 OUT_DEB="${OUT_DIR}/${APP_NAME}_${VERSION}_${ARCH}.deb"
 
-if [[ ! -x "${BIN_SRC}" ]]; then
-    echo "Release binary not found at ${BIN_SRC}. Run: cargo build --release"
-    exit 1
-fi
+# Rust writes source paths into the binary. Replace the home and project folders, so the package
+# carries no login name or local path. The flags are \x1f separated because paths may hold spaces.
+SEP=$'\x1f'
+FLAGS="--remap-path-prefix=${HOME}=/build${SEP}--remap-path-prefix=${ROOT_DIR}=/build/syspulse"
+(cd "${SCRIPT_DIR}" && CARGO_TARGET_DIR="${SCRIPT_DIR}/target" CARGO_ENCODED_RUSTFLAGS="${FLAGS}" cargo build --release)
+
+for private in "${HOME}/" "${ROOT_DIR}/"; do
+    if grep -a -q -F -- "${private}" "${BIN_SRC}"; then
+        echo "Refusing to package: ${BIN_SRC} still contains ${private}" >&2
+        exit 1
+    fi
+done
 
 rm -rf "${BUILD_ROOT}"
 mkdir -p "${PKG_DIR}/DEBIAN" "${PKG_DIR}/usr/bin" "${PKG_DIR}/usr/share/applications" \

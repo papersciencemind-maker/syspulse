@@ -12,7 +12,7 @@ Lightweight native system monitor and process manager for Linux Mint / Ubuntu / 
 
 ## Install
 ```bash
-cd rust && cargo build --release && ./build_deb.sh
+cd rust && ./build_deb.sh
 sudo apt install "../dist/syspulse_<version>_amd64.deb"
 ```
 
