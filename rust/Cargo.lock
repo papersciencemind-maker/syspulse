@@ -587,7 +587,7 @@ dependencies = [
 
 [[package]]
 name = "syspulse"
-version = "0.5.6"
+version = "0.5.7"
 dependencies = [
  "cairo-rs",
  "gdk",

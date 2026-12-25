@@ -95,6 +95,9 @@ impl Mode {
 
 /// Names of the GTK theme that could be the dark / light twin of `name`, best guess first.
 pub fn variant_candidates(name: &str, dark: bool) -> Vec<String> {
+    if let Some(rest) = name.strip_prefix("MacMint-") {
+        return macmint_candidates(rest, dark);
+    }
     let lower = name.to_lowercase();
     let mut out = Vec::new();
     if dark {
@@ -105,15 +108,34 @@ pub fn variant_candidates(name: &str, dark: bool) -> Vec<String> {
             out.push(format!("{name}-Dark"));
             out.push(format!("{name}-dark"));
         }
-    } else if lower.contains("dark") {
+    } else if lower.contains("dark") || lower.contains("black") {
         out.push(name.replace("Dark", "Light").replace("dark", "light"));
-        for cut in ["-Dark", "-dark", "_Dark", "_dark"] {
+        for cut in ["-Darker", "-Dark", "-dark", "_Dark", "_dark"] {
             if name.contains(cut) {
                 out.push(name.replacen(cut, "", 1));
             }
         }
+        out.retain(|c| c != name);
+        // A dark theme with no light twin would stay dark: use a stock light one.
+        out.extend(["Mint-Y".to_string(), "Adwaita".to_string()]);
     }
     out.dedup();
+    out
+}
+
+/// MacMint names its themes "MacMint-<Dark|Light|Black|Matte>[-accent]". Black and Matte are dark
+/// too, and an accent's twin is only built once MacMint has applied it, so fall back to WhiteSur.
+fn macmint_candidates(rest: &str, dark: bool) -> Vec<String> {
+    let (kind, accent) = match rest.split_once('-') {
+        Some((k, a)) => (k, format!("-{a}")),
+        None => (rest, String::new()),
+    };
+    if dark == (kind != "Light") {
+        return Vec::new(); // already the wanted kind
+    }
+    let want = if dark { "Dark" } else { "Light" };
+    let mut out = vec![format!("MacMint-{want}{accent}"), format!("WhiteSur-{want}-solid")];
+    out.push(if dark { "Mint-Y-Dark" } else { "Mint-Y" }.to_string());
     out
 }
 

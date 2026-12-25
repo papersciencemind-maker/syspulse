@@ -237,3 +237,16 @@ fn test_tree_rows_to_drop() {
     gone.sort_unstable();
     assert_eq!(gone, vec![10, 20]);
 }
+
+#[test]
+fn test_theme_leaves_dark_macmint() {
+    use crate::ui::theme::variant_candidates;
+    for dark_name in ["MacMint-Black", "MacMint-Matte-ff375f", "MacMint-Dark-ff375f"] {
+        let light = variant_candidates(dark_name, false);
+        assert!(light.contains(&"WhiteSur-Light-solid".to_string()), "{dark_name}");
+        assert!(variant_candidates(dark_name, true).is_empty(), "{dark_name}");
+    }
+    assert_eq!(variant_candidates("MacMint-Light-ff375f", true)[0], "MacMint-Dark-ff375f");
+    assert!(variant_candidates("CBlack", false).contains(&"Mint-Y".to_string()));
+    assert!(variant_candidates("Mint-Y-Darker-Aqua", false).contains(&"Mint-Y-Aqua".to_string()));
+}
