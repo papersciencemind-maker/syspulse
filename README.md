@@ -1,5 +1,7 @@
 # SysPulse
 
+☕ Support my work: https://ko-fi.com/jimmakearts
+
 Lightweight native system monitor and process manager for Linux Mint / Ubuntu / Debian, written in Rust (GTK3 + Cairo, single binary).
 
 ## Features
